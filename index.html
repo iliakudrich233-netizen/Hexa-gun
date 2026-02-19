@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple JS Shooter</title>
+    <style>
+        body {
+            margin: 0;
+            background: #1a1a1a;
+            color: white;
+            font-family: sans-serif;
+            overflow: hidden; /* Prevent scrolling */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        canvas {
+            border: 2px solid #555;
+            background: #000;
+            cursor: crosshair;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <h1>Score: <span id="score">0</span></h1>
+        <p>WASD to Move | Click to Shoot</p>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreElement = document.getElementById('score');
+
+    // Setup Canvas Size
+    canvas.width = window.innerWidth * 0.8;
+    canvas.height = window.innerHeight * 0.8;
+
+    let score = 0;
+    let gameRunning = true;
+
+    // --- Entities ---
+    const player = {
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        radius: 15,
+        color: '#00d2ff',
+        speed: 5
+    };
+
+    const projectiles = [];
+    const enemies = [];
+    const keys = {};
+
+    // --- Input Handling ---
+    window.addEventListener('keydown', (e) => keys[e.key.toLowerCase()] = true);
+    window.addEventListener('keyup', (e) => keys[e.key.toLowerCase()] = false);
+
+    window.addEventListener('click', (e) => {
+        if (!gameRunning) return;
+        
+        // Calculate angle between player and mouse
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+        
+        const angle = Math.atan2(mouseY - player.y, mouseX - player.x);
+        
+        projectiles.push({
+            x: player.x,
+            y: player.y,
+            velocity: {
+                x: Math.cos(angle) * 8,
+                y: Math.sin(angle) * 8
+            }
+        });
+    });
+
+    // --- Game Logic ---
+    function spawnEnemy() {
+        if (!gameRunning) return;
+        
+        const radius = Math.random() * (30 - 10) + 10;
+        let x, y;
+
+        // Spawn from random edges
+        if (Math.random() < 0.5) {
+            x = Math.random() < 0.5 ? 0 - radius : canvas.width + radius;
+            y = Math.random() * canvas.height;
+        } else {
+            x = Math.random() * canvas.width;
+            y = Math.random() < 0.5 ? 0 - radius : canvas.height + radius;
+        }
+
+        const angle = Math.atan2(player.y - y, player.x - x);
+        enemies.push({
+            x, y, radius, 
+            color: `hsl(${Math.random() * 360}, 50%, 50%)`,
+            velocity: {
+                x: Math.cos(angle) * 2,
+                y: Math.sin(angle) * 2
+            }
+        });
+    }
+
+    setInterval(spawnEnemy, 1000);
+
+    function update() {
+        if (!gameRunning) return;
+
+        // Player Movement
+        if (keys['w'] && player.y > player.radius) player.y -= player.speed;
+        if (keys['s'] && player.y < canvas.height - player.radius) player.y += player.speed;
+        if (keys['a'] && player.x > player.radius) player.x -= player.speed;
+        if (keys['d'] && player.x < canvas.width - player.radius) player.x += player.speed;
+
+        // Projectiles update
+        projectiles.forEach((p, index) => {
+            p.x += p.velocity.x;
+            p.y += p.velocity.y;
+
+            // Remove if off screen
+            if (p.x < 0 || p.x > canvas.width || p.y < 0 || p.y > canvas.height) {
+                projectiles.splice(index, 1);
+            }
+        });
+
+        // Enemies update
+        enemies.forEach((enemy, eIndex) => {
+            enemy.x += enemy.velocity.x;
+            enemy.y += enemy.velocity.y;
+
+            // Collision Detection: Enemy vs Player
+            const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+            if (dist - enemy.radius - player.radius < 1) {
+                gameRunning = false;
+                alert(`Game Over! Score: ${score}`);
+                location.reload();
+            }
+
+            // Collision Detection: Enemy vs Projectile
+            projectiles.forEach((p, pIndex) => {
+                const pDist = Math.hypot(p.x - enemy.x, p.y - enemy.y);
+                if (pDist - enemy.radius < 1) {
+                    // Hit!
+                    score += 10;
+                    scoreElement.innerText = score;
+                    setTimeout(() => {
+                        enemies.splice(eIndex, 1);
+                        projectiles.splice(pIndex, 1);
+                    }, 0);
+                }
+            });
+        });
+    }
+
+    function draw() {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.1)'; // Motion blur effect
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Player
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+        ctx.fillStyle = player.color;
+        ctx.fill();
+        ctx.closePath();
+
+        // Draw Projectiles
+        projectiles.forEach(p => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffff00';
+            ctx.fill();
+        });
+
+        // Draw Enemies
+        enemies.forEach(enemy => {
+            ctx.beginPath();
+            ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
+            ctx.fillStyle = enemy.color;
+            ctx.fill();
+        });
+
+        update();
+        requestAnimationFrame(draw);
+    }
+
+    draw();
+</script>
+</body>
+</html>
